@@ -1,0 +1,100 @@
+<div class="chat-page">
+    <header class="topbar">
+        <a class="brand" href="/" aria-label="PlataformAI início">
+            <span class="brand-mark" aria-hidden="true">
+                <svg viewBox="0 0 32 32" fill="none">
+                    <path d="M7 8.5h18v4H7zm0 7h12v4H7zm0 7h18v4H7z" fill="currentColor" />
+                    <circle cx="23.5" cy="17.5" r="3.5" fill="#7FA9F4" />
+                </svg>
+            </span>
+            <span class="brand-name">Plataform<span>AI</span></span>
+        </a>
+
+        <div class="topbar-caption">
+            <span class="status-dot"></span>
+            Assistente de conhecimento
+        </div>
+    </header>
+
+    <main class="main-content">
+        <section class="conversation" aria-live="polite">
+            @if (!submittedQuestion && !answer && !errorMessage) {
+                <div class="welcome">
+                    <div class="welcome-icon" aria-hidden="true">
+                        <svg viewBox="0 0 48 48" fill="none">
+                            <path d="M12 12h24v5H12zm0 10h17v5H12zm0 10h24v5H12z" fill="currentColor" />
+                            <circle cx="35" cy="24.5" r="5" fill="#7FA9F4" />
+                        </svg>
+                    </div>
+                    <h1>Como posso ajudar?</h1>
+                    <p>Faça uma pergunta sobre as informações disponíveis na base de conhecimento.</p>
+                </div>
+            } @else {
+                <div class="question-block">
+                    <span class="message-label">Sua pergunta</span>
+                    <p>{{ submittedQuestion }}</p>
+                </div>
+
+                <div class="answer-block">
+                    <div class="answer-heading">
+                        <span class="answer-avatar" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none">
+                                <path d="M5 6h14v3H5zm0 5h10v3H5zm0 5h14v3H5z" fill="currentColor" />
+                                <circle cx="18" cy="12.5" r="2.2" fill="#7FA9F4" />
+                            </svg>
+                        </span>
+                        <span>PlataformAI</span>
+                    </div>
+
+                    @if (isLoading) {
+                        <div class="loading-answer">
+                            <span class="loading-indicator"></span>
+                            Consultando a base de conhecimento...
+                        </div>
+                    } @else if (answer) {
+                        <p class="answer-text">{{ answer }}</p>
+                    } @else if (errorMessage) {
+                        <p class="error-message" role="alert">{{ errorMessage }}</p>
+                    }
+                </div>
+            }
+        </section>
+
+        <section class="composer-section" aria-label="Enviar pergunta">
+            @if (!isAgentConfigured) {
+                <p class="configuration-hint">
+                    Configure o Agent ID em <code>src/environments/environment.development.ts</code>.
+                </p>
+            }
+
+            <form class="composer" (ngSubmit)="sendMessage()">
+                <textarea
+                    #questionInput
+                    name="question"
+                    [(ngModel)]="question"
+                    (keydown.enter)="onEnter($event)"
+                    placeholder="Digite sua pergunta..."
+                    aria-label="Digite sua pergunta"
+                    rows="1"
+                    maxlength="4000"
+                    [disabled]="isLoading">
+                </textarea>
+
+                <button
+                    class="send-button"
+                    type="submit"
+                    aria-label="Enviar pergunta"
+                    [disabled]="!question.trim() || isLoading">
+                    @if (isLoading) {
+                        <span class="button-spinner"></span>
+                    } @else {
+                        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                            <path d="M12 19V5m-6 6 6-6 6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                        </svg>
+                    }
+                </button>
+            </form>
+            <p class="composer-hint">O PlataformAI responde com base nos documentos disponíveis.</p>
+        </section>
+    </main>
+</div>
