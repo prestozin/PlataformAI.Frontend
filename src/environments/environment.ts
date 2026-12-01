@@ -1,5 +1,6 @@
 export const environment = {
     production: false,
     apiUrl: '/api',
-    agentId: ''
+    agentId: '',
+    userId: ''
 };
