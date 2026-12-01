@@ -176,9 +176,40 @@ export class Chat implements OnInit {
         });
     }
 
-    startEditingTitle(event?: Event): void {
-        event?.stopPropagation();
+    openChatForRename(chat: ChatSummary, event: Event): void {
+        event.stopPropagation();
 
+        if (this.activeChat?.id === chat.id) {
+            this.startEditingTitle();
+            return;
+        }
+
+        if (this.isLoadingChat)
+            return;
+
+        this.isLoadingChat = true;
+        this.chatService.getChat(chat.id).pipe(
+            finalize(() => {
+                this.isLoadingChat = false;
+                this.changeDetector.markForCheck();
+            })
+        ).subscribe({
+            next: response => {
+                if (!response.isSuccess || !response.data) {
+                    this.errorMessage = this.getResponseError(response, 'Não foi possível abrir esta conversa.');
+                    return;
+                }
+
+                this.activeChat = response.data;
+                this.question = '';
+                this.sidebarOpen = false;
+                this.startEditingTitle();
+            },
+            error: error => this.errorMessage = this.getHttpErrorMessage(error)
+        });
+    }
+
+    startEditingTitle(): void {
         if (!this.activeChat || this.isUpdatingTitle)
             return;
 
