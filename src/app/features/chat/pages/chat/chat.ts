@@ -36,6 +36,9 @@ export class Chat implements OnInit {
     isLoadingChat = false;
     isSending = false;
     isCreatingChat = false;
+    isUpdatingTitle = false;
+    isEditingTitle = false;
+    editedTitle = '';
     sidebarOpen = false;
 
     get isAgentConfigured(): boolean {
@@ -70,13 +73,15 @@ export class Chat implements OnInit {
                 }
 
                 this.chats = response.data;
-                this.errorMessage = '';
 
                 if (this.activeChat) {
                     const updatedActiveChat = this.chats.find(chat => chat.id === this.activeChat?.id);
                     if (!updatedActiveChat)
                         this.activeChat = null;
+                    else if (!this.isEditingTitle)
+                        this.activeChat.title = updatedActiveChat.title;
                 }
+                this.errorMessage = '';
             },
             error: error => this.errorMessage = this.getHttpErrorMessage(error)
         });
@@ -103,6 +108,7 @@ export class Chat implements OnInit {
 
                 this.activeChat = response.data;
                 this.question = '';
+                this.isEditingTitle = false;
                 this.sidebarOpen = false;
                 this.loadChats();
                 this.focusQuestion();
@@ -117,6 +123,7 @@ export class Chat implements OnInit {
 
         this.isLoadingChat = true;
         this.errorMessage = '';
+        this.isEditingTitle = false;
         this.chatService.getChat(chat.id).pipe(
             finalize(() => {
                 this.isLoadingChat = false;
@@ -166,6 +173,53 @@ export class Chat implements OnInit {
                 this.question = message;
                 this.errorMessage = this.getHttpErrorMessage(error);
             }
+        });
+    }
+
+    startEditingTitle(event?: Event): void {
+        event?.stopPropagation();
+
+        if (!this.activeChat || this.isUpdatingTitle)
+            return;
+
+        this.editedTitle = this.activeChat.title;
+        this.isEditingTitle = true;
+    }
+
+    cancelEditingTitle(): void {
+        this.isEditingTitle = false;
+        this.editedTitle = '';
+    }
+
+    saveChatTitle(): void {
+        const title = this.editedTitle.trim();
+
+        if (!this.activeChat || !title || this.isUpdatingTitle)
+            return;
+
+        this.isUpdatingTitle = true;
+        this.errorMessage = '';
+
+        this.chatService.updateChatTitle(this.activeChat.id, { title }).pipe(
+            finalize(() => {
+                this.isUpdatingTitle = false;
+                this.changeDetector.markForCheck();
+            })
+        ).subscribe({
+            next: response => {
+                if (!response.isSuccess) {
+                    this.errorMessage = this.getResponseError(response, 'Não foi possível atualizar o título.');
+                    return;
+                }
+
+                if (this.activeChat)
+                    this.activeChat.title = title;
+
+                this.isEditingTitle = false;
+                this.editedTitle = '';
+                this.loadChats();
+            },
+            error: error => this.errorMessage = this.getHttpErrorMessage(error)
         });
     }
 
