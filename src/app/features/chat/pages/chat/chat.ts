@@ -4,12 +4,14 @@ import {
     Component,
     ElementRef,
     inject,
+    OnInit,
     ViewChild
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { finalize } from 'rxjs';
 
 import { environment } from '@env/environment';
+import { ChatDetails, ChatSummary } from '@features/chat/models/chat.models';
 import { ChatService } from '@features/chat/services/chat.service';
 
 @Component({
@@ -18,7 +20,7 @@ import { ChatService } from '@features/chat/services/chat.service';
     templateUrl: './chat.html',
     styleUrl: './chat.scss'
 })
-export class Chat {
+export class Chat implements OnInit {
 
     private readonly chatService = inject(ChatService);
     private readonly changeDetector = inject(ChangeDetectorRef);
@@ -26,71 +28,256 @@ export class Chat {
     @ViewChild('questionInput')
     private questionInput?: ElementRef<HTMLTextAreaElement>;
 
+    chats: ChatSummary[] = [];
+    activeChat: ChatDetails | null = null;
     question = '';
-    submittedQuestion = '';
-    answer = '';
     errorMessage = '';
-    isLoading = false;
+    isLoadingChats = false;
+    isLoadingChat = false;
+    isSending = false;
+    isCreatingChat = false;
+    isUpdatingTitle = false;
+    isEditingTitle = false;
+    editedTitle = '';
+    sidebarOpen = false;
 
     get isAgentConfigured(): boolean {
         return this.isValidGuid(environment.agentId);
     }
 
-    sendMessage(): void {
-        const message = this.question.trim();
+    get isUserConfigured(): boolean {
+        return this.isValidGuid(environment.userId);
+    }
 
-        if (!message || this.isLoading)
-            return;
+    ngOnInit(): void {
+        this.loadChats();
+    }
 
-        if (!this.isAgentConfigured) {
-            this.errorMessage = 'Configure o Agent ID em src/environments/environment.development.ts para começar.';
+    loadChats(): void {
+        if (!this.isUserConfigured) {
+            this.errorMessage = 'Configure um User ID válido em src/environments/environment.development.ts.';
             return;
         }
 
-        this.submittedQuestion = message;
-        this.answer = '';
+        this.isLoadingChats = true;
+        this.chatService.getChats().pipe(
+            finalize(() => {
+                this.isLoadingChats = false;
+                this.changeDetector.markForCheck();
+            })
+        ).subscribe({
+            next: response => {
+                if (!response.isSuccess || !response.data) {
+                    this.errorMessage = this.getResponseError(response, 'Não foi possível carregar suas conversas.');
+                    return;
+                }
+
+                this.chats = response.data;
+
+                if (this.activeChat) {
+                    const updatedActiveChat = this.chats.find(chat => chat.id === this.activeChat?.id);
+                    if (!updatedActiveChat)
+                        this.activeChat = null;
+                    else if (!this.isEditingTitle)
+                        this.activeChat.title = updatedActiveChat.title;
+                }
+                this.errorMessage = '';
+            },
+            error: error => this.errorMessage = this.getHttpErrorMessage(error)
+        });
+    }
+
+    createChat(): void {
+        if (!this.isUserConfigured || !this.isAgentConfigured || this.isCreatingChat)
+            return;
+
+        this.errorMessage = '';
+        this.isCreatingChat = true;
+
+        this.chatService.createChat({ agentId: environment.agentId }).pipe(
+            finalize(() => {
+                this.isCreatingChat = false;
+                this.changeDetector.markForCheck();
+            })
+        ).subscribe({
+            next: response => {
+                if (!response.isSuccess || !response.data) {
+                    this.errorMessage = this.getResponseError(response, 'Não foi possível criar uma conversa.');
+                    return;
+                }
+
+                this.activeChat = response.data;
+                this.question = '';
+                this.isEditingTitle = false;
+                this.sidebarOpen = false;
+                this.loadChats();
+                this.focusQuestion();
+            },
+            error: error => this.errorMessage = this.getHttpErrorMessage(error)
+        });
+    }
+
+    selectChat(chat: ChatSummary): void {
+        if (this.activeChat?.id === chat.id || this.isLoadingChat)
+            return;
+
+        this.isLoadingChat = true;
+        this.errorMessage = '';
+        this.isEditingTitle = false;
+        this.chatService.getChat(chat.id).pipe(
+            finalize(() => {
+                this.isLoadingChat = false;
+                this.sidebarOpen = false;
+                this.changeDetector.markForCheck();
+            })
+        ).subscribe({
+            next: response => {
+                if (!response.isSuccess || !response.data) {
+                    this.errorMessage = this.getResponseError(response, 'Não foi possível abrir esta conversa.');
+                    return;
+                }
+
+                this.activeChat = response.data;
+                this.question = '';
+            },
+            error: error => this.errorMessage = this.getHttpErrorMessage(error)
+        });
+    }
+
+    sendMessage(): void {
+        const message = this.question.trim();
+
+        if (!message || !this.activeChat || this.isSending)
+            return;
+
+        this.isSending = true;
         this.errorMessage = '';
         this.question = '';
-        this.isLoading = true;
 
-        this.chatService.sendMessage({
-            agentId: environment.agentId,
-            message
-        }).pipe(
+        this.chatService.sendMessage(this.activeChat.id, { message }).pipe(
             finalize(() => {
-                this.isLoading = false;
+                this.isSending = false;
                 this.changeDetector.markForCheck();
             })
         ).subscribe({
             next: response => {
                 if (!response.isSuccess) {
-                    this.errorMessage =
-                        response.message ||
-                        response.errors?.join(' ') ||
-                        'Não foi possível obter uma resposta.';
-
-                    this.changeDetector.markForCheck();
+                    this.question = message;
+                    this.errorMessage = this.getResponseError(response, 'Não foi possível enviar sua mensagem.');
                     return;
                 }
 
-                this.answer =
-                    response.data?.trim() ||
-                    response.message?.trim() ||
-                    'A API não retornou conteúdo.';
-
-                this.changeDetector.markForCheck();
+                this.refreshActiveChat();
             },
-
-            error: (error: HttpErrorResponse) => {
-                this.errorMessage = this.getErrorMessage(error);
-                this.changeDetector.markForCheck();
+            error: error => {
+                this.question = message;
+                this.errorMessage = this.getHttpErrorMessage(error);
             }
+        });
+    }
+
+    openChatForRename(chat: ChatSummary, event: Event): void {
+        event.stopPropagation();
+
+        if (this.activeChat?.id === chat.id) {
+            this.startEditingTitle();
+            return;
+        }
+
+        if (this.isLoadingChat)
+            return;
+
+        this.isLoadingChat = true;
+        this.chatService.getChat(chat.id).pipe(
+            finalize(() => {
+                this.isLoadingChat = false;
+                this.changeDetector.markForCheck();
+            })
+        ).subscribe({
+            next: response => {
+                if (!response.isSuccess || !response.data) {
+                    this.errorMessage = this.getResponseError(response, 'Não foi possível abrir esta conversa.');
+                    return;
+                }
+
+                this.activeChat = response.data;
+                this.question = '';
+                this.sidebarOpen = false;
+                this.startEditingTitle();
+            },
+            error: error => this.errorMessage = this.getHttpErrorMessage(error)
+        });
+    }
+
+    startEditingTitle(): void {
+        if (!this.activeChat || this.isUpdatingTitle)
+            return;
+
+        this.editedTitle = this.activeChat.title;
+        this.isEditingTitle = true;
+    }
+
+    cancelEditingTitle(): void {
+        this.isEditingTitle = false;
+        this.editedTitle = '';
+    }
+
+    saveChatTitle(): void {
+        const title = this.editedTitle.trim();
+
+        if (!this.activeChat || !title || this.isUpdatingTitle)
+            return;
+
+        this.isUpdatingTitle = true;
+        this.errorMessage = '';
+
+        this.chatService.updateChatTitle(this.activeChat.id, { title }).pipe(
+            finalize(() => {
+                this.isUpdatingTitle = false;
+                this.changeDetector.markForCheck();
+            })
+        ).subscribe({
+            next: response => {
+                if (!response.isSuccess) {
+                    this.errorMessage = this.getResponseError(response, 'Não foi possível atualizar o título.');
+                    return;
+                }
+
+                if (this.activeChat)
+                    this.activeChat.title = title;
+
+                this.isEditingTitle = false;
+                this.editedTitle = '';
+                this.loadChats();
+            },
+            error: error => this.errorMessage = this.getHttpErrorMessage(error)
+        });
+    }
+
+    deleteChat(chat: ChatSummary, event: Event): void {
+        event.stopPropagation();
+
+        if (!confirm(`Excluir a conversa "${chat.title}"?`))
+            return;
+
+        this.chatService.deleteChat(chat.id).subscribe({
+            next: response => {
+                if (!response.isSuccess) {
+                    this.errorMessage = this.getResponseError(response, 'Não foi possível excluir a conversa.');
+                    return;
+                }
+
+                if (this.activeChat?.id === chat.id)
+                    this.activeChat = null;
+
+                this.loadChats();
+            },
+            error: error => this.errorMessage = this.getHttpErrorMessage(error)
         });
     }
 
     onEnter(event: Event): void {
         const keyboardEvent = event as KeyboardEvent;
-
         if (keyboardEvent.shiftKey)
             return;
 
@@ -99,22 +286,42 @@ export class Chat {
     }
 
     focusQuestion(): void {
-        this.questionInput?.nativeElement.focus();
+        setTimeout(() => this.questionInput?.nativeElement.focus());
     }
 
-    private getErrorMessage(error: HttpErrorResponse): string {
+    toggleSidebar(): void {
+        this.sidebarOpen = !this.sidebarOpen;
+    }
+
+    trackChat(_index: number, chat: ChatSummary): string {
+        return chat.id;
+    }
+
+    private refreshActiveChat(): void {
+        if (!this.activeChat)
+            return;
+
+        const chatId = this.activeChat.id;
+        this.chatService.getChat(chatId).subscribe({
+            next: response => {
+                if (response.isSuccess && response.data)
+                    this.activeChat = response.data;
+                this.loadChats();
+            },
+            error: error => this.errorMessage = this.getHttpErrorMessage(error)
+        });
+    }
+
+    private getResponseError(response: { message: string | null; errors?: string[] | null }, fallback: string): string {
+        return response.message || response.errors?.join(' ') || fallback;
+    }
+
+    private getHttpErrorMessage(error: HttpErrorResponse): string {
         if (error.status === 0)
-            return 'Não foi possível conectar à API. Verifique se o PlataformAI está em execução.';
+            return 'Não foi possível conectar à API. Verifique se o backend está em execução.';
 
         const apiMessage = error.error?.message as string | undefined;
-
-        if (apiMessage)
-            return apiMessage;
-
-        if (error.status === 404)
-            return 'Agente não encontrado. Confira o Agent ID configurado.';
-
-        return `Ocorreu um erro ao consultar a API (HTTP ${error.status}).`;
+        return apiMessage || `Ocorreu um erro ao consultar a API (HTTP ${error.status}).`;
     }
 
     private isValidGuid(value: string): boolean {

@@ -1,100 +1,141 @@
-<div class="chat-page">
-    <header class="topbar">
+<div class="chat-layout">
+    <aside class="sidebar" [class.sidebar-open]="sidebarOpen">
         <a class="brand" href="/" aria-label="PlataformAI início">
-            <span class="brand-mark" aria-hidden="true">
-                <svg viewBox="0 0 32 32" fill="none">
-                    <path d="M7 8.5h18v4H7zm0 7h12v4H7zm0 7h18v4H7z" fill="currentColor" />
-                    <circle cx="23.5" cy="17.5" r="3.5" fill="#7FA9F4" />
-                </svg>
-            </span>
+            <span class="brand-mark" aria-hidden="true">P</span>
             <span class="brand-name">Plataform<span>AI</span></span>
         </a>
 
-        <div class="topbar-caption">
-            <span class="status-dot"></span>
-            Assistente de conhecimento
-        </div>
-    </header>
+        <button class="new-chat-button" type="button" (click)="createChat()" [disabled]="isCreatingChat || !isUserConfigured || !isAgentConfigured">
+            <span aria-hidden="true">+</span>
+            Nova conversa
+        </button>
 
-    <main class="main-content">
-        <section class="conversation" aria-live="polite">
-            @if (!submittedQuestion && !answer && !errorMessage) {
-                <div class="welcome">
-                    <div class="welcome-icon" aria-hidden="true">
-                        <svg viewBox="0 0 48 48" fill="none">
-                            <path d="M12 12h24v5H12zm0 10h17v5H12zm0 10h24v5H12z" fill="currentColor" />
-                            <circle cx="35" cy="24.5" r="5" fill="#7FA9F4" />
-                        </svg>
+        <div class="history-heading">Suas conversas</div>
+        <div class="chat-history">
+            @if (isLoadingChats) {
+                <p class="history-state">Carregando conversas...</p>
+            } @else if (!chats.length) {
+                <p class="history-state">Suas conversas aparecerão aqui.</p>
+            } @else {
+                @for (chat of chats; track trackChat($index, chat)) {
+                    <div class="history-item" [class.active]="activeChat?.id === chat.id">
+                        <button class="history-select" type="button" (click)="selectChat(chat)" [disabled]="isLoadingChat">
+                            <span class="history-icon" aria-hidden="true">▤</span>
+                            <span class="history-title">{{ chat.title || 'Nova conversa' }}</span>
+                        </button>
+                        <button class="history-action rename-history-button" type="button" aria-label="Renomear conversa" title="Renomear conversa" (click)="openChatForRename(chat, $event)">✎</button>
+                        <button class="history-action delete-chat-button" type="button" aria-label="Excluir conversa" title="Excluir conversa" (click)="deleteChat(chat, $event)">×</button>
                     </div>
+                }
+            }
+        </div>
+
+        <div class="sidebar-footer">
+            <span class="user-indicator"></span>
+            <span>Usuário configurado manualmente</span>
+        </div>
+    </aside>
+
+    @if (sidebarOpen) {
+        <button class="sidebar-backdrop" type="button" aria-label="Fechar menu" (click)="toggleSidebar()"></button>
+    }
+
+    <main class="workspace">
+        <header class="topbar">
+            <button class="menu-button" type="button" aria-label="Abrir menu" (click)="toggleSidebar()">☰</button>
+
+            @if (isEditingTitle && activeChat) {
+                <form class="title-editor" (ngSubmit)="saveChatTitle()">
+                    <input
+                        name="chatTitle"
+                        [(ngModel)]="editedTitle"
+                        maxlength="150"
+                        aria-label="Título da conversa"
+                        autofocus>
+                    <button class="title-editor-button save-title-button" type="submit" aria-label="Salvar título" title="Salvar" [disabled]="!editedTitle.trim() || isUpdatingTitle">✓</button>
+                    <button class="title-editor-button cancel-title-button" type="button" aria-label="Cancelar edição" title="Cancelar" (click)="cancelEditingTitle()">×</button>
+                </form>
+            } @else {
+                <div class="topbar-title">{{ activeChat?.title || 'Assistente de conhecimento' }}</div>
+                @if (activeChat) {
+                    <button class="edit-title-button" type="button" aria-label="Renomear conversa" title="Renomear conversa" (click)="startEditingTitle()">✎</button>
+                }
+            }
+
+            <span class="topbar-status"><span class="status-dot"></span> PlataformAI</span>
+        </header>
+
+        <section class="conversation" aria-live="polite">
+            @if (!isUserConfigured) {
+                <div class="welcome">
+                    <div class="welcome-icon">!</div>
+                    <h1>Configure seu User ID</h1>
+                    <p>Informe um GUID válido na propriedade <code>userId</code> do arquivo <code>src/environments/environment.development.ts</code>.</p>
+                </div>
+            } @else if (!isAgentConfigured) {
+                <div class="welcome">
+                    <div class="welcome-icon">!</div>
+                    <h1>Configure seu Agent ID</h1>
+                    <p>Informe um Agent ID válido no arquivo de ambiente para começar.</p>
+                </div>
+            } @else if (isLoadingChat) {
+                <div class="welcome"><p>Carregando conversa...</p></div>
+            } @else if (!activeChat) {
+                <div class="welcome">
+                    <div class="welcome-icon" aria-hidden="true">✦</div>
                     <h1>Como posso ajudar?</h1>
-                    <p>Faça uma pergunta sobre as informações disponíveis na base de conhecimento.</p>
+                    <p>Selecione uma conversa no histórico ou crie uma nova para começar.</p>
+                    <button class="welcome-action" type="button" (click)="createChat()" [disabled]="isCreatingChat">Iniciar uma conversa</button>
+                </div>
+            } @else if (!activeChat.messages.length) {
+                <div class="welcome compact-welcome">
+                    <div class="welcome-icon" aria-hidden="true">✦</div>
+                    <h1>Vamos começar</h1>
+                    <p>Envie uma mensagem para conversar com o assistente.</p>
                 </div>
             } @else {
-                <div class="question-block">
-                    <span class="message-label">Sua pergunta</span>
-                    <p>{{ submittedQuestion }}</p>
-                </div>
-
-                <div class="answer-block">
-                    <div class="answer-heading">
-                        <span class="answer-avatar" aria-hidden="true">
-                            <svg viewBox="0 0 24 24" fill="none">
-                                <path d="M5 6h14v3H5zm0 5h10v3H5zm0 5h14v3H5z" fill="currentColor" />
-                                <circle cx="18" cy="12.5" r="2.2" fill="#7FA9F4" />
-                            </svg>
-                        </span>
-                        <span>PlataformAI</span>
-                    </div>
-
-                    @if (isLoading) {
-                        <div class="loading-answer">
-                            <span class="loading-indicator"></span>
-                            Consultando a base de conhecimento...
-                        </div>
-                    } @else if (answer) {
-                        <p class="answer-text">{{ answer }}</p>
-                    } @else if (errorMessage) {
-                        <p class="error-message" role="alert">{{ errorMessage }}</p>
+                <div class="message-list">
+                    @for (message of activeChat.messages; track message.id) {
+                        <article class="message-pair">
+                            <div class="user-message">
+                                <p>{{ message.userMessage }}</p>
+                                <span class="message-avatar user-avatar">Você</span>
+                            </div>
+                            <div class="assistant-message">
+                                <span class="message-avatar assistant-avatar">P</span>
+                                <div class="assistant-content">
+                                    <strong>PlataformAI</strong>
+                                    <p>{{ message.agentMessage }}</p>
+                                </div>
+                            </div>
+                        </article>
                     }
                 </div>
             }
         </section>
 
-        <section class="composer-section" aria-label="Enviar pergunta">
-            @if (!isAgentConfigured) {
-                <p class="configuration-hint">
-                    Configure o Agent ID em <code>src/environments/environment.development.ts</code>.
-                </p>
+        <section class="composer-section" aria-label="Enviar mensagem">
+            @if (errorMessage) {
+                <p class="error-message" role="alert">{{ errorMessage }}</p>
             }
-
             <form class="composer" (ngSubmit)="sendMessage()">
                 <textarea
                     #questionInput
                     name="question"
                     [(ngModel)]="question"
                     (keydown.enter)="onEnter($event)"
-                    placeholder="Digite sua pergunta..."
-                    aria-label="Digite sua pergunta"
+                    placeholder="Envie uma mensagem..."
+                    aria-label="Digite sua mensagem"
                     rows="1"
                     maxlength="4000"
-                    [disabled]="isLoading">
+                    [disabled]="!activeChat || isSending || !isUserConfigured">
                 </textarea>
-
-                <button
-                    class="send-button"
-                    type="submit"
-                    aria-label="Enviar pergunta"
-                    [disabled]="!question.trim() || isLoading">
-                    @if (isLoading) {
-                        <span class="button-spinner"></span>
-                    } @else {
-                        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                            <path d="M12 19V5m-6 6 6-6 6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-                        </svg>
-                    }
+                <button class="send-button" type="submit" aria-label="Enviar mensagem" [disabled]="!question.trim() || !activeChat || isSending">
+                    @if (isSending) { <span class="button-spinner"></span> }
+                    @else { <span aria-hidden="true">↑</span> }
                 </button>
             </form>
-            <p class="composer-hint">O PlataformAI responde com base nos documentos disponíveis.</p>
+            <p class="composer-hint">As respostas são geradas com base na base de conhecimento do agente.</p>
         </section>
     </main>
 </div>
