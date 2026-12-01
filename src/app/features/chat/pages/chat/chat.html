@@ -23,7 +23,7 @@
                             <span class="history-icon" aria-hidden="true">▤</span>
                             <span class="history-title">{{ chat.title || 'Nova conversa' }}</span>
                         </button>
-                        <button class="history-action rename-history-button" type="button" aria-label="Renomear conversa" title="Renomear conversa" (click)="selectChat(chat); startEditingTitle($event)">✎</button>
+                        <button class="history-action rename-history-button" type="button" aria-label="Renomear conversa" title="Renomear conversa" (click)="openChatForRename(chat, $event)">✎</button>
                         <button class="history-action delete-chat-button" type="button" aria-label="Excluir conversa" title="Excluir conversa" (click)="deleteChat(chat, $event)">×</button>
                     </div>
                 }
